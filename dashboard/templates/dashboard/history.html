@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Scan History | CyberSec</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: '#0f1020',
+                        panel: '#1e1e2f',
+                        accent: '#6c5ce7',
+                        danger: '#ff4b5c',
+                        success: '#00b894',
+                        warning: '#ffa502',
+                        muted: '#a0a0b0'
+                    },
+                    fontFamily: {
+                        tech: ['Rajdhani', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-dark text-white font-tech h-screen flex overflow-hidden">
+
+    <aside class="w-64 bg-panel border-r border-white/5 flex flex-col p-5 hidden md:flex">
+        <div class="text-2xl font-bold text-accent tracking-widest mb-10 pb-5 border-b border-white/10">
+            📡 NET.GUARD
+        </div>
+        
+        <nav class="space-y-2">
+            <a href="{% url 'home' %}" class="block p-3 text-muted hover:bg-white/5 hover:text-accent rounded-lg transition cursor-pointer">
+                Dashboard Overview
+            </a>
+            
+            <div class="p-3 bg-accent/10 text-accent rounded-lg cursor-pointer font-bold">
+                Scan History
+            </div>
+
+            <a href="{% url 'settings' %}" class="block p-3 text-muted hover:bg-white/5 hover:text-accent rounded-lg transition cursor-pointer">
+                Settings
+            </a>
+        </nav>
+
+        <div class="mt-auto pt-5 border-t border-white/10 text-muted text-sm text-center">
+            v3.5 Audit Suite
+        </div>
+    </aside>
+
+    <main class="flex-1 p-8 overflow-y-auto">
+        
+        <header class="flex justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl font-bold">Historical Data Logs</h1>
+                <p class="text-muted">Archive of all previous security scans</p>
+            </div>
+            <a href="{% url 'home' %}" class="bg-panel hover:bg-white/10 px-4 py-2 rounded-lg text-sm border border-white/10 transition">
+                &larr; Back to Dashboard
+            </a>
+        </header>
+
+        <div class="bg-panel p-6 rounded-2xl border border-white/5">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-muted border-b border-white/10">
+                            <th class="p-4">Time Scanned</th>
+                            <th class="p-4">SSID Name</th>
+                            <th class="p-4">Signal</th>
+                            <th class="p-4">Channel</th>
+                            <th class="p-4">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-white/5">
+                        {% for log in logs %}
+                        <tr class="hover:bg-white/5 transition">
+                            <td class="p-4 text-muted text-sm font-mono">
+                                {{ log.timestamp|date:"M d, Y H:i:s" }}
+                            </td>
+                            <td class="p-4 font-bold text-accent">{{ log.ssid }}</td>
+                            <td class="p-4">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-16 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                                        <div class="h-full bg-accent rounded-full" style="width: '{{ log.signal }}%';"></div>
+                                    </div>
+                                    <span class="text-xs">{{ log.signal }}%</span>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm">{{ log.channel }}</td>
+                            <td class="p-4">
+                                {% if 'DANGER' in log.status or 'CRITICAL' in log.status %}
+                                    <span class="text-danger font-bold">DANGER</span>
+                                {% elif 'SECURE' in log.status %}
+                                    <span class="text-success font-bold">SECURE</span>
+                                {% else %}
+                                    <span class="text-warning font-bold">WARNING</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="p-8 text-center text-muted">
+                                No history found. Run a scan on the dashboard first!
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+</body>
+</html>

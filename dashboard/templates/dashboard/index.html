@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberSec | Wi-Fi Analytics</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: '#0f1020',
+                        panel: '#1e1e2f',
+                        accent: '#6c5ce7',
+                        danger: '#ff4b5c',
+                        success: '#00b894',
+                        warning: '#ffa502',
+                        muted: '#a0a0b0'
+                    },
+                    fontFamily: {
+                        tech: ['Rajdhani', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        /* Scanner Animation */
+        @keyframes scan { 
+            0% {transform: translateY(0);} 
+            50% {transform: translateY(200px);} 
+            100% {transform: translateY(0);} 
+        }
+        .animate-scan {
+            animation: scan 1.5s infinite;
+        }
+        
+        /* Custom Scrollbar for Modal */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e1e2f; }
+        ::-webkit-scrollbar-thumb { background: #6c5ce7; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #5a4ad1; }
+    </style>
+</head>
+<body class="bg-dark text-white font-tech h-screen flex overflow-hidden">
+
+    <aside class="w-64 bg-panel border-r border-white/5 flex flex-col p-5 hidden md:flex">
+        <div class="text-2xl font-bold text-accent tracking-widest mb-10 pb-5 border-b border-white/10">
+            📡 NET.GUARD
+        </div>
+        
+        <nav class="space-y-2">
+            <div class="p-3 bg-accent/10 text-accent rounded-lg font-bold cursor-pointer">Dashboard Overview</div>
+            
+            <a href="{% url 'history' %}" class="block p-3 text-muted hover:bg-white/5 hover:text-accent rounded-lg transition cursor-pointer">
+                Scan History
+            </a>
+
+            <a href="{% url 'settings' %}" class="block p-3 text-muted hover:bg-white/5 hover:text-accent rounded-lg transition cursor-pointer">
+                Settings
+            </a>
+        </nav>
+
+        <div class="mt-auto pt-5 border-t border-white/10 text-muted text-sm text-center">
+            v3.5 Audit Suite
+        </div>
+    </aside>
+
+    <main class="flex-1 p-8 overflow-y-auto">
+        
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-bold">Cyber Security Monitor</h1>
+                <p class="text-muted">Advanced Wireless & Device Auditing</p>
+            </div>
+            
+            <div class="flex gap-4">
+                <form method="POST" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" name="scan_btn" onclick="document.getElementById('loader').classList.remove('hidden')" 
+                        class="bg-accent hover:bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold shadow-lg shadow-accent/40 transition transform hover:-translate-y-0.5">
+                        FULL SYSTEM SCAN
+                    </button>
+                </form>
+
+                <a href="{% url 'export_pdf' %}" 
+                   class="border-2 border-success text-success hover:bg-success hover:text-white px-6 py-3 rounded-lg font-bold transition flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    DOWNLOAD REPORT
+                </a>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+            
+            <div class="bg-panel p-6 rounded-2xl border-b-4 border-accent shadow-lg">
+                <h3 class="text-4xl font-bold mb-2">{{ stats.total }}</h3>
+                <p class="text-muted uppercase tracking-wider text-xs">Networks Found</p>
+            </div>
+
+            <div class="bg-panel p-6 rounded-2xl border-b-4 border-danger shadow-lg">
+                <h3 class="text-4xl font-bold mb-2">{{ stats.danger }}</h3>
+                <p class="text-muted uppercase tracking-wider text-xs">Critical Vulns</p>
+            </div>
+
+            <div class="bg-panel p-6 rounded-2xl border-b-4 border-warning shadow-lg">
+                <h3 class="text-4xl font-bold mb-2">{{ stats.risky }}</h3>
+                <p class="text-muted uppercase tracking-wider text-xs">Warnings</p>
+            </div>
+
+            <div onclick="openDeviceModal()" class="bg-panel p-6 rounded-2xl border-b-4 border-success shadow-lg cursor-pointer hover:bg-white/5 transition transform hover:scale-105 group">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="text-4xl font-bold mb-2 group-hover:text-success transition">{{ device_list|length }}</h3>
+                        <p class="text-muted uppercase tracking-wider text-xs">
+                            On: <span class="text-white font-bold">{{ current_connected_ssid|default:"Unknown Network" }}</span>
+                        </p>
+                    </div>
+                    <div class="bg-success/10 p-2 rounded-lg group-hover:bg-success/20 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.2-2.858.5-4m1.5 14.77a22 22 0 01-2-12m10.5 16.526l.943-.464" />
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-panel p-6 rounded-2xl border-b-4 border-white/20 shadow-lg">
+                <h3 class="text-4xl font-bold mb-2">WPA3</h3>
+                <p class="text-muted uppercase tracking-wider text-xs">Protocol Check</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            
+            <div class="lg:col-span-2 space-y-6">
+                <div class="bg-panel p-5 rounded-2xl h-64 relative">
+                    <canvas id="signalChart"></canvas>
+                </div>
+                <div class="bg-panel p-5 rounded-2xl h-64 relative">
+                    <canvas id="channelChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-panel p-6 rounded-2xl border border-white/5 flex flex-col h-full">
+                <h3 class="text-xl font-bold mb-4 text-accent flex items-center gap-2">
+                    🔐 Password Entropy
+                </h3>
+                <p class="text-sm text-muted mb-4">Test Wi-Fi password strength against brute-force attacks.</p>
+                
+                <form method="POST" class="mb-6">
+                    {% csrf_token %}
+                    <input type="text" name="password_input" placeholder="Enter test password..." 
+                        class="w-full bg-dark border border-white/10 p-3 rounded-lg text-white mb-3 focus:border-accent outline-none transition">
+                    <button type="submit" name="pass_test_btn" 
+                        class="w-full bg-white/10 hover:bg-white/20 text-white py-2 rounded-lg font-bold transition">
+                        ANALYZE STRENGTH
+                    </button>
+                </form>
+
+                {% if password_result %}
+                <div class="mt-auto bg-dark p-4 rounded-lg border border-white/5">
+                    <div class="flex justify-between mb-2 text-sm">
+                        <span>Score:</span>
+                        <span class="font-bold {% if password_result.score == 4 %}text-success{% elif password_result.score < 2 %}text-danger{% else %}text-warning{% endif %}">
+                            {{ password_result.score }}/4
+                        </span>
+                    </div>
+                    <div class="w-full h-2 bg-gray-700 rounded-full overflow-hidden mb-3">
+                        <div class="h-full transition-all duration-500 {% if password_result.score == 4 %}bg-success{% elif password_result.score < 2 %}bg-danger{% else %}bg-warning{% endif %}" 
+                             style="width: '{% widthratio password_result.score 4 100 %}%;'"></div>
+                    </div>
+                    {% if password_result.feedback %}
+                        <ul class="text-xs text-danger list-disc pl-4 space-y-1">
+                            {% for item in password_result.feedback %}<li>{{ item }}</li>{% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-xs text-success font-bold">Excellent! Hard to crack.</p>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="bg-panel p-6 rounded-2xl">
+            <h3 class="text-xl font-bold mb-6">Wi-Fi Environment Audit</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-muted border-b border-white/10">
+                            <th class="p-4">SSID</th>
+                            <th class="p-4">Signal Exposure</th>
+                            <th class="p-4">Encryption</th>
+                            <th class="p-4">Vulnerability</th>
+                            <th class="p-4">Risk</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-white/5">
+                        {% for net in network_list %}
+                        <tr class="hover:bg-white/5 transition {% if net.is_connected %}bg-accent/10 border-l-4 border-accent{% endif %}">
+                            
+                            <td class="p-4">
+                                <div class="font-bold text-white flex items-center gap-2">
+                                    {{ net.ssid }}
+                                    {% if net.is_connected %}
+                                        <span class="bg-accent text-white text-[10px] px-2 py-0.5 rounded-full border border-white/20 shadow-[0_0_10px_#6c5ce7]">
+                                            ✓ CONNECTED
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </td>
+
+                            <td class="p-4">
+                                <span class="text-xs text-muted block mb-1">{{ net.exposure|default:"Unknown" }}</span>
+                                <div class="w-24 h-1.5 bg-gray-700 rounded-full overflow-hidden">
+                                    <div class="h-full {% if net.is_connected %}bg-white shadow-[0_0_8px_white]{% else %}bg-accent{% endif %}" 
+                                         style="width: '{{ net.signal }}%;'"></div>
+                                </div>
+                            </td>
+                            
+                            <td class="p-4 font-mono text-sm">{{ net.security }}</td>
+                            
+                            <td class="p-4 text-sm text-warning">{{ net.vuln|default:"None" }}</td>
+                            
+                            <td class="p-4">
+                                {% if 'DANGER' in net.status %} 
+                                    <span class="bg-danger/20 text-danger px-3 py-1 rounded-full text-xs font-bold">CRITICAL</span>
+                                {% elif 'SECURE' in net.status %} 
+                                    <span class="bg-success/20 text-success px-3 py-1 rounded-full text-xs font-bold">PASS</span>
+                                {% else %} 
+                                    <span class="bg-warning/20 text-warning px-3 py-1 rounded-full text-xs font-bold">WARN</span> 
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="p-8 text-center text-muted">
+                                System Ready. Click "FULL SYSTEM SCAN" to analyze airwaves.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <div id="deviceModal" class="fixed inset-0 z-50 hidden" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity" onclick="closeDeviceModal()"></div>
+
+        <div class="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+            <div class="relative transform overflow-hidden rounded-2xl bg-panel text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-2xl border border-white/10">
+                
+                <div class="bg-dark/50 px-6 py-4 border-b border-white/5 flex justify-between items-center">
+                    <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                        <span class="w-3 h-3 bg-success rounded-full animate-pulse"></span>
+                        Active Network Devices
+                    </h3>
+                    <button onclick="closeDeviceModal()" class="text-muted hover:text-white transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="px-6 py-6 max-h-[60vh] overflow-y-auto">
+                    {% if device_list %}
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 bg-panel">
+                            <tr class="text-muted text-sm border-b border-white/10">
+                                <th class="p-3">IP Address</th>
+                                <th class="p-3">MAC Address</th>
+                                <th class="p-3">Type</th>
+                                <th class="p-3 text-right">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/5">
+                            {% for dev in device_list %}
+                            <tr class="hover:bg-white/5 transition group">
+                                <td class="p-3 font-mono text-accent">{{ dev.ip }}</td>
+                                <td class="p-3 font-mono text-sm text-muted">{{ dev.mac }}</td>
+                                <td class="p-3 text-sm">
+                                    <span class="bg-white/5 px-2 py-1 rounded text-xs border border-white/10">{{ dev.type }}</span>
+                                </td>
+                                <td class="p-3 text-right">
+                                    <span class="text-success text-xs font-bold">ONLINE</span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <div class="text-center py-10">
+                        <p class="text-muted">No devices detected yet.</p>
+                        <p class="text-xs text-muted mt-2">Run a "FULL SYSTEM SCAN" to populate this list.</p>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <div class="bg-dark/30 px-6 py-4 flex justify-end">
+                    <button type="button" class="bg-white/10 text-white hover:bg-white/20 px-4 py-2 rounded-lg font-bold transition text-sm" onclick="closeDeviceModal()">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="loader" class="hidden fixed inset-0 bg-dark/95 z-50 flex flex-col items-center justify-center">
+        <h2 class="text-2xl text-white tracking-widest mb-8">AUDITING NETWORK...</h2>
+        <div class="relative w-80 h-48 border-2 border-accent shadow-[0_0_20px_rgba(108,92,231,0.5)] overflow-hidden bg-black">
+            <div class="w-full h-1 bg-accent shadow-[0_0_10px_#6c5ce7] animate-scan"></div>
+        </div>
+        <p class="mt-6 text-accent animate-pulse">Detecting SSIDs, Ports & Devices</p>
+    </div>
+
+    <script>
+        (function() {
+            // --- DATA RETRIEVAL ---
+            var rawLabels   = JSON.parse('{{ chart_ssids_json|escapejs|default:"[]" }}');
+            var rawData     = JSON.parse('{{ chart_signals_json|escapejs|default:"[]" }}');
+            var chLabels    = JSON.parse('{{ chart_channels_keys|escapejs|default:"[]" }}');
+            var chData      = JSON.parse('{{ chart_channels_values|escapejs|default:"[]" }}');
+
+            // --- CHART 1: SIGNAL EXPOSURE ---
+            var ctxBar = document.getElementById('signalChart').getContext('2d');
+            if (window.myBarChart) window.myBarChart.destroy();
+
+            window.myBarChart = new Chart(ctxBar, {
+                type: 'bar',
+                data: {
+                    labels: rawLabels, 
+                    datasets: [{
+                        label: 'Signal Exposure (%)',
+                        data: rawData, 
+                        backgroundColor: '#6c5ce7',
+                        borderRadius: 4,
+                        barPercentage: 0.6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)'}, ticks: { color: '#a0a0b0' } },
+                        x: { grid: { display: false }, ticks: { color: '#a0a0b0' } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: true, text: 'Physical Signal Exposure', color: 'white', align: 'start', font: {size: 16, family: 'Rajdhani'} }
+                    }
+                }
+            });
+
+            // --- CHART 2: CHANNEL TRAFFIC ---
+            var ctxCh = document.getElementById('channelChart').getContext('2d');
+            if (window.myChChart) window.myChChart.destroy();
+
+            window.myChChart = new Chart(ctxCh, {
+                type: 'line',
+                data: {
+                    labels: chLabels,
+                    datasets: [{
+                        label: 'Congestion',
+                        data: chData,
+                        borderColor: '#00b894',
+                        backgroundColor: 'rgba(0,184,148,0.2)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)'}, ticks: { stepSize: 1, color: '#a0a0b0' } },
+                        x: { grid: { display: false }, ticks: { color: '#a0a0b0' } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: true, text: 'Channel Traffic Analysis', color: 'white', align: 'start', font: {size: 16, family: 'Rajdhani'} }
+                    }
+                }
+            });
+        })();
+
+        // --- MODAL CONTROLS ---
+        function openDeviceModal() {
+            const modal = document.getElementById('deviceModal');
+            modal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden'; // Stop background scrolling
+        }
+
+        function closeDeviceModal() {
+            const modal = document.getElementById('deviceModal');
+            modal.classList.add('hidden');
+            document.body.style.overflow = 'auto'; // Restore scrolling
+        }
+
+        document.addEventListener('keydown', function(event) {
+            if (event.key === "Escape") {
+                closeDeviceModal();
+            }
+        });
+
+        // Disable Tailwind warning
+        window.onload = function() {
+            console.clear(); 
+        }
+    </script>
+</body>
+</html>
