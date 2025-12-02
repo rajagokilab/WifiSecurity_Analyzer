@@ -66,7 +66,8 @@ TEMPLATES = [
         },
     },
 ]
-
+# In settings.py
+ALLOWED_HOSTS = ['wifisecurity-analyzer.onrender.com', 'localhost', '127.0.0.1']
 WSGI_APPLICATION = 'WifiSecurity.wsgi.application'
 
 
